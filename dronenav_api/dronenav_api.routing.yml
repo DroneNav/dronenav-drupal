@@ -467,3 +467,12 @@ dronenav_api.gateway.residential_destinations:
   requirements:
     _permission: 'access dronenav api gateway'
   methods: [GET]
+
+dronenav_api.gateway.geocode:
+  path: '/api-gateway/geocode'
+  defaults:
+    _controller: '\Drupal\dronenav_api\Controller\SiteGatewayController::geocode'
+  requirements:
+    _permission: 'access dronenav api gateway'
+  methods: [GET]
+

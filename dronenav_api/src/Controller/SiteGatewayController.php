@@ -203,6 +203,62 @@ public function getResidentialDestinations(Request $request): JsonResponse {
     );
   }
 
+  /**
+   * Returns coordinates for a city, state, and optional ZIP code.
+   */
+  public function geocode(Request $request): JsonResponse {
+    $city = trim($request->query->get('city', ''));
+    $state = trim($request->query->get('state', ''));
+    $zip = trim($request->query->get('zip', ''));
+
+    if ($city === '' || $state === '') {
+      return new JsonResponse([
+        'success' => FALSE,
+        'message' => 'City and state are required.',
+      ], 400);
+    }
+
+    $address = $city . ', ' . $state;
+
+    if ($zip !== '') {
+      $address .= ' ' . $zip;
+    }
+
+    $address .= ', USA';
+
+    try {
+      $result = \Drupal::service('geocoder')->geocode(
+        $address,
+        ['nominatim']
+      );
+
+      if (!$result || $result->isEmpty()) {
+        return new JsonResponse([
+          'success' => FALSE,
+          'message' => 'Location not found.',
+        ], 404);
+      }
+
+      $coordinates = $result->first()->getCoordinates();
+
+      return new JsonResponse([
+        'latitude' => $coordinates->getLatitude(),
+        'longitude' => $coordinates->getLongitude(),
+      ]);
+    }
+    catch (\Exception $e) {
+      \Drupal::logger('dronenav_api')->error(
+        'Geocoding failed: @message',
+        ['@message' => $e->getMessage()]
+      );
+
+      return new JsonResponse([
+        'success' => FALSE,
+        'message' => 'Geocoding service unavailable.',
+      ], 503);
+    }
+  }
+
 
 }
 
