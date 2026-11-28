@@ -70,11 +70,13 @@ class FlightBandController extends ControllerBase {
  
     usort($bands, function (array $a, array $b): int {
       return [
-        $a['flight_class'] ?? '',
+        $a['band_name'] ?? '',
+        //$a['flight_class'] ?? '',
         implode(',', $a['days'] ?? []),
         (int) ($a['min_agl_ft'] ?? 0),
       ] <=> [
-        $b['flight_class'] ?? '',
+        $b['band_name'] ?? '',
+        //$b['flight_class'] ?? '',
         implode(',', $b['days'] ?? []),
         (int) ($b['min_agl_ft'] ?? 0),
       ];
