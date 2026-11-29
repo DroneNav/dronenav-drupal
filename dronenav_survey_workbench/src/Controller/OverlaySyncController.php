@@ -34,6 +34,14 @@ class OverlaySyncController extends ControllerBase {
          Summaries Created: %d<br>
          Overlay Reviews Created: %d<br>
          Site Reviews Created: %d
+         </p>
+         <p>
+         Overlay Proxies Deleted: %d<br>
+         Surveys Deleted: %d<br>
+         Summaries Deleted: %d<br>
+         Overlay Reviews Deleted: %d<br>
+         Site Reviews Deleted: %d<br>
+         Summaries Invalidated: %d
          </p>',
         $result['created'],
         $result['updated'],
@@ -41,7 +49,13 @@ class OverlaySyncController extends ControllerBase {
         $result['surveys_created'],
         $result['summaries_created'],
         $result['overlay_reviews_created'],
-        $result['site_reviews_created']
+        $result['site_reviews_created'],
+        $result['overlay_proxies_deleted'],
+        $result['surveys_deleted'],
+        $result['summaries_deleted'],
+        $result['overlay_reviews_deleted'],
+        $result['site_reviews_deleted'],
+        $result['summaries_invalidated']
       ),
     ];
   }

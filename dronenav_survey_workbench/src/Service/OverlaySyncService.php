@@ -32,11 +32,22 @@ class OverlaySyncService {
     $summaries_created = 0;
     $overlay_reviews_created = 0;
     $site_reviews_created = 0;
+    $deletion_counts = [
+      'overlay_proxies_deleted' => 0,
+      'surveys_deleted' => 0,
+      'summaries_deleted' => 0,
+      'overlay_reviews_deleted' => 0,
+      'site_reviews_deleted' => 0,
+      'summaries_invalidated' => 0,
+    ];
 
     $overlays = [];
 
-    $sites_response = $this->getOverlaysFromApi('/sites');
-    $sites = $sites_response['sites'] ?? [];
+    $sites = $this->getOverlayCollection('/sites', 'sites');
+    $zones = $this->getOverlayCollection('/zones', 'zones');
+    $droneports = $this->getOverlayCollection('/droneports', 'droneports');
+    $routes = $this->getOverlayCollection('/routes', 'routes');
+    $obstacles = $this->getOverlayCollection('/obstacles', 'obstacles');
 
     foreach ($sites as $site) {
       if (empty($site['site_id']) || empty($site['site_name'])) {
@@ -52,9 +63,6 @@ class OverlaySyncService {
       ];
     }
 
-    $zones_response = $this->getOverlaysFromApi('/zones');
-    $zones = $zones_response['zones'] ?? [];
-
     foreach ($zones as $zone) {
       if (empty($zone['zone_id']) || empty($zone['zone_name'])) {
         $skipped++;
@@ -68,9 +76,6 @@ class OverlaySyncService {
         'parent_site_id' => $zone['site_id'],
       ];
     }
-
-    $droneports_response = $this->getOverlaysFromApi('/droneports');
-    $droneports = $droneports_response['droneports'] ?? [];
 
     foreach ($droneports as $droneport) {
       if (empty($droneport['droneport_id']) || empty($droneport['droneport_name'])) {
@@ -86,9 +91,6 @@ class OverlaySyncService {
       ];
     }
 
-    $routes_response = $this->getOverlaysFromApi('/routes');
-    $routes = $routes_response['routes'] ?? [];
-
     foreach ($routes as $route) {
       if (empty($route['route_id']) || empty($route['route_name'])) {
         $skipped++;
@@ -103,9 +105,6 @@ class OverlaySyncService {
         'destination_site_id' => $route['destination_site_id'] ?? NULL,
       ];
     }
-
-    $obstacles_response = $this->getOverlaysFromApi('/obstacles');
-    $obstacles = $obstacles_response['obstacles'] ?? [];
 
     foreach ($obstacles as $obstacle) {
       if (empty($obstacle['obstacle_id']) || empty($obstacle['obstacle_name'])) {
@@ -127,6 +126,23 @@ class OverlaySyncService {
         'title' => $obstacle['obstacle_name'],
         'parent_site_id' => $obstacle['site_id'] ?? NULL,
       ];
+    }
+
+    if ($skipped === 0) {
+      $obsolete = $this->findObsoleteOverlayNodes($overlays);
+      $this->deleteObsoleteOverlayProxies($obsolete, $deletion_counts);
+
+      foreach ($obsolete as $node) {
+        \Drupal::logger('dronenav_survey_workbench')->notice(
+          'Obsolete overlay: @type | @title | @uuid | NID: @nid',
+          [
+            '@type' => $node->bundle(),
+            '@title' => $node->label(),
+            '@uuid' => $node->get('field_overlay_uuid')->value,
+            '@nid' => $node->id(),
+          ]
+        );
+      }
     }
 
     foreach ($overlays as $overlay) {
@@ -291,6 +307,7 @@ class OverlaySyncService {
       'summaries_created' => $summaries_created,
       'overlay_reviews_created' => $overlay_reviews_created,
       'site_reviews_created' => $site_reviews_created,
+      ...$deletion_counts,
     ];
   }
 
@@ -488,6 +505,235 @@ class OverlaySyncService {
     return $storage->load(reset($ids));
   }
 
+  protected function findObsoleteOverlayNodes(array $overlays): array {
+    $storage = $this->entityTypeManager->getStorage('node');
+
+    $active_uuids = [];
+
+    foreach ($overlays as $overlay) {
+      $active_uuids[$overlay['type']][$overlay['uuid']] = TRUE;
+    }
+
+    $ids = $storage->getQuery()
+      ->condition('type', [
+        'site',
+        'zone',
+        'droneport',
+        'route',
+        'obstacle',
+      ], 'IN')
+      ->exists('field_overlay_uuid')
+      ->accessCheck(FALSE)
+      ->execute();
+
+    $obsolete = [];
+
+    foreach ($storage->loadMultiple($ids) as $node) {
+      $bundle = $node->bundle();
+      $uuid = $node->get('field_overlay_uuid')->value;
+
+      if (!isset($active_uuids[$bundle][$uuid])) {
+        $obsolete[] = $node;
+      }
+    }
+
+    return $obsolete;
+  }
+
+  protected function removeSurveyFromSummary(
+    Node $summary,
+    Node $survey,
+    array &$deletion_counts
+  ): void {
+    $target_ids = [];
+
+    foreach ($summary->get('field_overlay_surveys') as $reference) {
+      if ((int) $reference->target_id !== (int) $survey->id()) {
+        $target_ids[] = [
+          'target_id' => $reference->target_id,
+        ];
+      }
+    }
+
+    $summary->set('field_overlay_surveys', $target_ids);
+
+    $was_published = $summary->isPublished();
+
+    if ($was_published) {
+      $fields_to_clear = [
+        'field_submission_date',
+        'field_submitted_by',
+        'field_prepared_date',
+        'field_prepared_by',
+      ];
+
+      foreach ($fields_to_clear as $field_name) {
+        if ($summary->hasField($field_name)) {
+          $summary->set($field_name, NULL);
+        }
+      }
+
+      $summary->setUnpublished();
+    }
+
+    $summary->save();
+
+    if ($was_published) {
+      $deletion_counts['summaries_invalidated']++;
+    }
+  }
+
+  protected function deleteSurveySummary(
+    Node $summary,
+    array &$deletion_counts
+  ): void {
+    $storage = $this->entityTypeManager->getStorage('node');
+
+    $review_ids = $storage->getQuery()
+      ->condition('type', 'working_site_operational_review')
+      ->condition('field_site_survey_summary.target_id', $summary->id())
+      ->accessCheck(FALSE)
+      ->execute();
+
+    if (!empty($review_ids)) {
+      $reviews = $storage->loadMultiple($review_ids);
+      $storage->delete($reviews);
+
+      $deletion_counts['site_reviews_deleted'] += count($reviews);
+    }
+
+    $summary->delete();
+
+    $deletion_counts['summaries_deleted']++;
+  }
+
+  protected function deleteOverlaySurvey(
+    Node $survey,
+    array &$deletion_counts
+  ): void {
+    $storage = $this->entityTypeManager->getStorage('node');
+
+    $summary_ids = $storage->getQuery()
+      ->condition('type', 'working_site_survey_summary')
+      ->condition('field_overlay_surveys.target_id', $survey->id())
+      ->accessCheck(FALSE)
+      ->execute();
+
+    foreach ($storage->loadMultiple($summary_ids) as $summary) {
+      $this->removeSurveyFromSummary($summary, $survey, $deletion_counts);
+    }
+
+    $review_ids = $storage->getQuery()
+      ->condition('type', 'working_overlay_review')
+      ->condition('field_survey.target_id', $survey->id())
+      ->accessCheck(FALSE)
+      ->execute();
+
+    if (!empty($review_ids)) {
+      $reviews = $storage->loadMultiple($review_ids);
+      $storage->delete($reviews);
+
+      $deletion_counts['overlay_reviews_deleted'] += count($reviews);
+    }
+
+    $survey->delete();
+
+    $deletion_counts['surveys_deleted']++;
+  }
+
+  protected function deleteOverlayProxy(
+    Node $overlay,
+    array &$deletion_counts
+  ): void {
+    $storage = $this->entityTypeManager->getStorage('node');
+
+    if ($overlay->bundle() === 'site') {
+      $this->clearRouteSiteReferences($overlay);
+
+      $summary_ids = $storage->getQuery()
+        ->condition('type', 'working_site_survey_summary')
+        ->condition('field_site.target_id', $overlay->id())
+        ->accessCheck(FALSE)
+        ->execute();
+
+      foreach ($storage->loadMultiple($summary_ids) as $summary) {
+        $this->deleteSurveySummary($summary, $deletion_counts);
+      }
+    }
+
+    $survey_ids = $storage->getQuery()
+      ->condition('type', 'working_overlay_survey')
+      ->condition('field_overlay.target_id', $overlay->id())
+      ->accessCheck(FALSE)
+      ->execute();
+
+    foreach ($storage->loadMultiple($survey_ids) as $survey) {
+      $this->deleteOverlaySurvey($survey, $deletion_counts);
+    }
+
+    $overlay->delete();
+
+    $deletion_counts['overlay_proxies_deleted']++;
+  }
+
+  protected function clearRouteSiteReferences(Node $site): void {
+    $storage = $this->entityTypeManager->getStorage('node');
+
+    $query = $storage->getQuery()
+      ->condition('type', 'route')
+      ->accessCheck(FALSE);
+
+    $conditions = $query->orConditionGroup()
+      ->condition('field_site_a.target_id', $site->id())
+      ->condition('field_site_b.target_id', $site->id());
+
+    $route_ids = $query
+      ->condition($conditions)
+      ->execute();
+
+    foreach ($storage->loadMultiple($route_ids) as $route) {
+      foreach (['field_site_a', 'field_site_b'] as $field_name) {
+        if (
+          (int) $route->get($field_name)->target_id === (int) $site->id()
+        ) {
+          $route->set($field_name, NULL);
+        }
+      }
+
+      $route->save();
+    }
+  }
+
+  protected function deleteObsoleteOverlayProxies(
+    array $obsolete,
+    array &$deletion_counts
+  ): void {
+    if (empty($obsolete)) {
+      return;
+    }
+
+    $transaction = \Drupal::database()->startTransaction();
+    $original_counts = $deletion_counts;
+
+    try {
+      foreach ($obsolete as $overlay) {
+        $this->deleteOverlayProxy($overlay, $deletion_counts);
+      }
+    }
+    catch (\Throwable $e) {
+      $transaction->rollBack();
+
+      $deletion_counts = $original_counts;
+
+      \Drupal::logger('dronenav_survey_workbench')->error(
+        'Overlay proxy deletion failed: @message',
+        ['@message' => $e->getMessage()]
+      );
+
+      throw $e;
+    }
+  }
+
   protected function getOverlaysFromApi(string $path): array {
     try {
       $response = $this->httpClient->get(self::API_BASE . $path, [
@@ -495,12 +741,46 @@ class OverlaySyncService {
         'verify' => FALSE,
       ]);
 
-      return json_decode($response->getBody()->getContents(), TRUE) ?? [];
+      $data = json_decode(
+        $response->getBody()->getContents(),
+        TRUE,
+        512,
+        JSON_THROW_ON_ERROR
+      );
+
+      if (!is_array($data)) {
+        throw new \RuntimeException('Invalid API response: ' . $path);
+      }
+
+      return $data;
     }
     catch (\Exception $e) {
-      \Drupal::logger('dronenav_survey_workbench')->error($e->getMessage());
-      return [];
+      \Drupal::logger('dronenav_survey_workbench')->error(
+        'Overlay sync API request failed for @path: @message',
+        [
+          '@path' => $path,
+          '@message' => $e->getMessage(),
+        ]
+      );
+
+      throw $e;
     }
+  }
+
+  protected function getOverlayCollection(string $path, string $key): array {
+    $response = $this->getOverlaysFromApi($path);
+
+    if (
+      !array_key_exists($key, $response) ||
+      !is_array($response[$key]) ||
+      !array_is_list($response[$key])
+    ) {
+      throw new \RuntimeException(
+        'Invalid overlay collection returned by ' . $path
+      );
+    }
+
+    return $response[$key];
   }
 
   protected function associateObstacleSite(string $obstacle_id): array {
