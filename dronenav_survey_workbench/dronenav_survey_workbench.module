@@ -725,4 +725,21 @@ function dronenav_survey_workbench_views_data_alter(array &$data): void {
 
 }
 
+/**
+ * Implements hook_preprocess_menu().
+ */
+function dronenav_survey_workbench_preprocess_menu(array &$variables) {
+  if ($variables['menu_name'] !== 'main') {
+    return;
+  }
+
+  if (!\Drupal::currentUser()->isAnonymous()) {
+    return;
+  }
+
+  unset(
+    $variables['items']['dronenav_survey_workbench.survey_parent'],
+    $variables['items']['dronenav_survey_workbench.review_parent']
+  );
+}
 
