@@ -60,9 +60,11 @@ class WorkbenchController extends ControllerBase {
         'data-mode' => 'survey_readonly',
         'data-overlay-type' => $overlay->bundle(),
         'data-overlay-uuid' => $overlay->get('field_overlay_uuid')->value,
-        'data-site-id' => $overlay->hasField('field_parent_site_id') && !$overlay->get('field_parent_site_id')->isEmpty()
-          ? $overlay->get('field_parent_site_id')->value
-          : '',
+        'data-site-id' => $overlay->bundle() === 'site'
+          ? $overlay->get('field_overlay_uuid')->value
+          : ($overlay->hasField('field_parent_site_id') && !$overlay->get('field_parent_site_id')->isEmpty()
+            ? $overlay->get('field_parent_site_id')->value
+            : ''),
         'style' => 'height: 700px; width: 100%;',
       ],
       '#attached' => [
