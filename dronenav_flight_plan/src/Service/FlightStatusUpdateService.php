@@ -107,6 +107,46 @@ final class FlightStatusUpdateService {
       ];
     }
 
+    $result = $this->flightExecutionService->getFlightExecution(
+      $flight_execution_id
+    );
+
+    if (!$result['success']) {
+      return [
+        'success' => FALSE,
+        'message' => 'Unable to verify Flight Plan subscription.',
+        'data' => NULL,
+        'http_status' => 503,
+      ];
+    }
+
+    $subscriber_names = $result['data']['subscriber_names'] ?? NULL;
+
+    if (!is_array($subscriber_names)) {
+      return [
+        'success' => FALSE,
+        'message' => 'Flight Plan subscription information is unavailable.',
+        'data' => NULL,
+        'http_status' => 503,
+      ];
+    }
+
+    if (!in_array('drupal', $subscriber_names, TRUE)) {
+      $this->logger->warning(
+        'Rejected status callback for unsubscribed Flight Execution Record @execution_id.',
+        [
+          '@execution_id' => $flight_execution_id,
+        ]
+      );
+
+      return [
+        'success' => FALSE,
+        'message' => 'Drupal is not subscribed to this Flight Plan.',
+        'data' => NULL,
+        'http_status' => 403,
+      ];
+    }
+
     if (!$flight_plan->hasField(self::STATUS_FIELD)) {
       $this->logger->error(
         'Flight Plan @nid does not contain status field @field.',

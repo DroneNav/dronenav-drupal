@@ -392,9 +392,26 @@ class FlightPlanSubmissionService {
 
     try {
 
-      $payload = $flight_plan->get('field_flights')->isEmpty()
-        ? $this->buildPayload($flight_plan)
-        : $this->buildViaPayload($flight_plan);
+      $is_via = !$flight_plan->get('field_flights')->isEmpty();
+
+      $payload = $is_via
+        ? $this->buildViaPayload($flight_plan)
+        : $this->buildPayload($flight_plan);
+
+      $subscribers = [
+        [
+          'subscriber_name' => 'drupal',
+          'callback_url' =>
+            'https://dronenav.org/api/flight-plans/status-callback',
+        ],
+      ];
+
+      if ($is_via) {
+        $payload[0]['subscribers'] = $subscribers;
+      }
+      else {
+        $payload['subscribers'] = $subscribers;
+      }
 
       $response = $this->httpClient->post(
         self::API_BASE . '/flight-executions',
