@@ -5,6 +5,7 @@ namespace Drupal\dronenav_flight_plan\Service;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LoggerInterface;
+use Drupal\Core\Site\Settings;
 
 /**
  * Provides access to the DroneNav Flight Execution API.
@@ -39,17 +40,31 @@ class FlightExecutionService {
    *   The Drupal HTTP client.
    * @param \Psr\Log\LoggerInterface $logger
    *   The module logger.
-   * @param string $api_base_url
-   *   The Flight Execution API base URL.
    */
   public function __construct(
     ClientInterface $http_client,
     LoggerInterface $logger,
-    string $api_base_url,
   ) {
     $this->httpClient = $http_client;
     $this->logger = $logger;
-    $this->apiBaseUrl = rtrim($api_base_url, '/');
+    $this->apiBaseUrl = rtrim(
+      trim((string) Settings::get('dronenav_api_base_url', '')),
+      '/'
+    );
+  }
+
+  private function missingApiConfiguration(
+    string $result_key = 'data'
+  ): array {
+    $message = 'The DroneNav API base URL is not configured.';
+
+    $this->logger->error($message);
+
+    return [
+      'success' => FALSE,
+      'message' => $message,
+      $result_key => NULL,
+    ];
   }
 
   /**
@@ -78,6 +93,10 @@ class FlightExecutionService {
         'message' => 'The Flight Execution Record UUID is missing.',
         'data' => NULL,
       ];
+    }
+
+    if ($this->apiBaseUrl === '') {
+      return $this->missingApiConfiguration();
     }
 
     $url = sprintf(
@@ -172,6 +191,10 @@ class FlightExecutionService {
       ];
     }
 
+    if ($this->apiBaseUrl === '') {
+      return $this->missingApiConfiguration();
+    }
+
     $url = sprintf(
       '%s/api/flight-executions/%s/cancel',
       $this->apiBaseUrl,
@@ -262,6 +285,10 @@ class FlightExecutionService {
       ];
     }
 
+    if ($this->apiBaseUrl === '') {
+      return $this->missingApiConfiguration();
+    }
+
     $url = sprintf(
       '%s/api/flight-executions/%s',
       $this->apiBaseUrl,
@@ -343,6 +370,10 @@ class FlightExecutionService {
       ];
     }
 
+    if ($this->apiBaseUrl === '') {
+      return $this->missingApiConfiguration('root_flight_execution_id');
+    }
+
     $url = sprintf(
       '%s/api/flight-executions/%s/root',
       $this->apiBaseUrl,
@@ -411,6 +442,10 @@ class FlightExecutionService {
       ];
     }
 
+    if ($this->apiBaseUrl === '') {
+      return $this->missingApiConfiguration('flight_execution_id');
+    }
+
     $url = sprintf(
       '%s/api/flight-executions/flight-plan/%s/resumable',
       $this->apiBaseUrl,
@@ -477,6 +512,10 @@ class FlightExecutionService {
         'message' => 'The Flight Execution Record UUID is missing.',
         'data' => NULL,
       ];
+    }
+
+    if ($this->apiBaseUrl === '') {
+      return $this->missingApiConfiguration();
     }
 
     $url = sprintf(

@@ -25,7 +25,6 @@ services:
     arguments:
       - '@http_client'
       - '@logger.channel.dronenav_flight_plan'
-      - 'https://api.dronenav.org'
 
   dronenav_flight_plan.flight_status_update:
     class: Drupal\dronenav_flight_plan\Service\FlightStatusUpdateService
@@ -40,4 +39,3 @@ services:
     arguments:
       - '@http_client'
       - '@logger.channel.dronenav_flight_plan'
-      - 'https://api.dronenav.org'

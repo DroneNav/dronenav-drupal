@@ -4,15 +4,31 @@ namespace Drupal\dronenav_flight_plan\Service;
 
 use GuzzleHttp\ClientInterface;
 use Psr\Log\LoggerInterface;
-
+use Drupal\Core\Site\Settings;
 
 class ResidentialDestinationService {
+
+  protected string $apiBaseUrl;
 
   public function __construct(
     protected ClientInterface $httpClient,
     protected LoggerInterface $logger,
-    protected string $apiBaseUrl
-  ) {}
+  ) {
+    $this->apiBaseUrl = rtrim(
+      trim((string) Settings::get('dronenav_api_base_url', '')),
+      '/'
+    );
+  }
+
+  private function getApiBaseUrl(): string {
+    if ($this->apiBaseUrl === '') {
+      throw new \RuntimeException(
+        'The DroneNav API base URL is not configured.'
+      );
+    }
+
+    return $this->apiBaseUrl;
+  }
 
   /**
    * Retrieves all residential destinations for a DroneNav Site.
@@ -21,7 +37,7 @@ class ResidentialDestinationService {
 
     try {
       $response = $this->httpClient->get(
-        rtrim($this->apiBaseUrl, '/') . '/api/residential-destinations',
+        $this->getApiBaseUrl() . '/api/residential-destinations',
         [
           'query' => [
             'site_id' => $site_uuid,
@@ -68,7 +84,7 @@ class ResidentialDestinationService {
 
     try {
       $response = $this->httpClient->post(
-        rtrim($this->apiBaseUrl, '/') .
+        $this->getApiBaseUrl() .
           '/api/sites/' . rawurlencode($site_uuid) . '/point-containment',
         [
           'json' => [
@@ -122,7 +138,7 @@ class ResidentialDestinationService {
 
     try {
       $response = $this->httpClient->post(
-        rtrim($this->apiBaseUrl, '/') . '/api/residential-destinations',
+        $this->getApiBaseUrl() . '/api/residential-destinations',
         [
           'json' => [
             'site_id' => $site_uuid,

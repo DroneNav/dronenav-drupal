@@ -5,10 +5,24 @@ namespace Drupal\dronenav_flight_plan\Service;
 use Drupal\node\Entity\Node;
 use Drupal\paragraphs\Entity\Paragraph;
 use GuzzleHttp\ClientInterface;
+use Drupal\Core\Site\Settings;
 
 class FlightPlanSubmissionService {
 
-  private const API_BASE = 'https://api.dronenav.org/api';
+  private function getApiBaseUrl(): string {
+    $base_url = rtrim(
+      trim((string) Settings::get('dronenav_api_base_url', '')),
+      '/'
+    );
+
+    if ($base_url === '') {
+      throw new \RuntimeException(
+        'The DroneNav API base URL is not configured.'
+      );
+    }
+
+    return $base_url . '/api';
+  }
 
   protected ClientInterface $httpClient;
 
@@ -338,7 +352,7 @@ class FlightPlanSubmissionService {
           $root_departure_datetime;
 
         $response = $this->httpClient->post(
-          self::API_BASE . '/tfrs/flight-plan-conflicts',
+          $this->getApiBaseUrl() . '/tfrs/flight-plan-conflicts',
           [
             'json' => $payload,
             'timeout' => 15,
@@ -398,23 +412,28 @@ class FlightPlanSubmissionService {
         ? $this->buildViaPayload($flight_plan)
         : $this->buildPayload($flight_plan);
 
-      $subscribers = [
-        [
-          'subscriber_name' => 'drupal',
-          'callback_url' =>
-            'https://dronenav.org/api/flight-plans/status-callback',
-        ],
-      ];
+      $callback_url = trim(
+        (string) Settings::get('dronenav_callback_url', '')
+      );
 
-      if ($is_via) {
-        $payload[0]['subscribers'] = $subscribers;
-      }
-      else {
-        $payload['subscribers'] = $subscribers;
+      if ($callback_url !== '') {
+        $subscribers = [
+          [
+            'subscriber_name' => 'drupal',
+            'callback_url' => $callback_url,
+          ],
+        ];
+
+        if ($is_via) {
+          $payload[0]['subscribers'] = $subscribers;
+        }
+        else {
+          $payload['subscribers'] = $subscribers;
+        }
       }
 
       $response = $this->httpClient->post(
-        self::API_BASE . '/flight-executions',
+        $this->getApiBaseUrl() . '/flight-executions',
         [
           'json' => $payload,
           'timeout' => 15,
@@ -631,7 +650,7 @@ class FlightPlanSubmissionService {
 
     try {
       $response = $this->httpClient->get(
-        self::API_BASE . $path,
+        $this->getApiBaseUrl() . $path,
         [
           'timeout' => 15,
         ]

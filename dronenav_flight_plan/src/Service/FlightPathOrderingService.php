@@ -4,10 +4,24 @@ namespace Drupal\dronenav_flight_plan\Service;
 
 use GuzzleHttp\ClientInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
+use Drupal\Core\Site\Settings;
 
 class FlightPathOrderingService {
 
-  private const API_BASE = 'https://api.dronenav.org/api';
+  private function getApiBaseUrl(): string {
+    $base_url = rtrim(
+      trim((string) Settings::get('dronenav_api_base_url', '')),
+      '/'
+    );
+
+    if ($base_url === '') {
+      throw new \RuntimeException(
+        'The DroneNav API base URL is not configured.'
+      );
+    }
+
+    return $base_url . '/api';
+  }
 
   private const DIRECTION_FORWARD = 0;
   private const DIRECTION_REVERSE = 1;
@@ -361,7 +375,7 @@ class FlightPathOrderingService {
   protected function loadRouteDetails(string $route_id): array {
     try {
       $response = $this->httpClient->get(
-        self::API_BASE . '/routes/' . rawurlencode($route_id),
+        $this->getApiBaseUrl() . '/routes/' . rawurlencode($route_id),
         [
           'timeout' => 15,
         ]
@@ -426,7 +440,7 @@ class FlightPathOrderingService {
   protected function loadDronePortDetails(string $droneport_id): array {
     try {
       $response = $this->httpClient->get(
-        self::API_BASE . '/droneports/' . rawurlencode($droneport_id),
+        $this->getApiBaseUrl() . '/droneports/' . rawurlencode($droneport_id),
         [
           'timeout' => 15,
         ]
