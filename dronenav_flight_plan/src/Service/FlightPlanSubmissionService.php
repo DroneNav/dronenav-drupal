@@ -280,6 +280,10 @@ class FlightPlanSubmissionService {
         'field_overlay_uuid'
       ),
 
+      'destination_type' => 'droneport',
+
+      'drop_address_id' => NULL,
+
       'departure_droneport_id' => $departure_droneport
         ? $this->getRequiredFieldValue(
           $departure_droneport,
@@ -360,10 +364,20 @@ class FlightPlanSubmissionService {
           ]
         );
 
-        $data = json_decode(
-          $response->getBody()->getContents(),
-          TRUE
-        );
+        $response_body = $response->getBody()->getContents();
+
+        $data = json_decode($response_body, TRUE);
+
+        if (!is_array($data)) {
+          \Drupal::logger('dronenav_flight_plan')->error(
+            'TFR API response: HTTP @status; body=@body; payload=@payload',
+            [
+              '@status' => $response->getStatusCode(),
+              '@body' => substr($response_body, 0, 2000),
+              '@payload' => json_encode($payload),
+            ]
+          );
+        }
 
         if (!is_array($data)) {
           throw new \RuntimeException(
