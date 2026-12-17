@@ -6,6 +6,8 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\dronenav_aircraft\Service\AircraftApi;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Drupal\Core\Url;
+use Drupal\dronenav_aircraft\Service\AircraftPeripheralDeletionPolicy;
 
 /**
  * Aircraft add/edit form.
@@ -13,12 +15,17 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 class AircraftForm extends FormBase {
 
   protected AircraftApi $aircraftApi;
+  protected AircraftPeripheralDeletionPolicy $deletionPolicy;
 
   /**
    * Constructor.
    */
-  public function __construct(AircraftApi $aircraft_api) {
+  public function __construct(
+    AircraftApi $aircraft_api,
+    AircraftPeripheralDeletionPolicy $deletion_policy
+  ) {
     $this->aircraftApi = $aircraft_api;
+    $this->deletionPolicy = $deletion_policy;
   }
 
   /**
@@ -26,7 +33,8 @@ class AircraftForm extends FormBase {
    */
   public static function create(ContainerInterface $container): static {
     return new static(
-      $container->get('dronenav_aircraft.api')
+      $container->get('dronenav_aircraft.api'),
+      $container->get('dronenav_aircraft.peripheral_deletion_policy')
     );
   }
 
@@ -317,6 +325,118 @@ class AircraftForm extends FormBase {
           ['calibration_profiles', 'add_profile'],
         ],
       ];
+    }
+
+    if ($aircraft_id) {
+
+      $form['aircraft_peripherals'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Aircraft Peripherals'),
+        '#open' => TRUE,
+      ];
+
+      $result = $this->aircraftApi->getAircraftPeripherals(
+        $aircraft_id
+      );
+
+      if (isset($result['error']) || !isset($result['peripherals'])) {
+
+        $form['aircraft_peripherals']['error'] = [
+          '#plain_text' => $this->t(
+            'Unable to retrieve aircraft peripherals.'
+          ),
+        ];
+      }
+      else {
+
+        $can_delete = $this->deletionPolicy->canDelete(
+          $aircraft['aviator_id'] ?? ''
+        );
+
+        $form['aircraft_peripherals']['grid'] = [
+          '#type' => 'table',
+          '#header' => [
+            $this->t('Peripheral Name'),
+            $this->t('Safety Critical'),
+            $this->t('Status'),
+            $this->t('Operations'),
+          ],
+          '#empty' => $this->t(
+            'No aircraft peripherals configured.'
+          ),
+        ];
+
+        foreach ($result['peripherals'] as $peripheral) {
+
+          $peripheral_id = $peripheral['aircraft_peripheral_id'];
+
+          $route_parameters = [
+            'aircraft_id' => $aircraft_id,
+            'peripheral_id' => $peripheral_id,
+          ];
+
+          $edit_link = \Drupal\Core\Link::fromTextAndUrl(
+            $this->t('Edit'),
+            Url::fromRoute(
+              'dronenav_aircraft.peripheral_edit',
+              $route_parameters
+            )
+          )->toString();
+
+          $operations = [
+            '#type' => 'container',
+            'edit' => [
+              '#markup' => $edit_link,
+            ],
+          ];
+
+          if ($can_delete) {
+
+            $delete_link = \Drupal\Core\Link::fromTextAndUrl(
+              $this->t('Delete'),
+              Url::fromRoute(
+                'dronenav_aircraft.peripheral_delete',
+                $route_parameters
+              )
+            )->toString();
+
+            $operations['edit']['#markup'] = $edit_link . ' | ';
+
+            $operations['delete'] = [
+              '#markup' => $delete_link,
+            ];
+          }
+
+          $form['aircraft_peripherals']['grid'][$peripheral_id] = [
+            'peripheral_name' => [
+              '#plain_text' => $peripheral['peripheral_name'],
+            ],
+            'safety_critical' => [
+              '#plain_text' => $peripheral['safety_critical']
+                ? $this->t('Yes')
+                : $this->t('No'),
+            ],
+            'operational_status' => [
+              '#plain_text' => ucfirst(
+                $peripheral['operational_status']
+              ),
+            ],
+            'operations' => $operations,
+          ];
+        }
+
+        $form['aircraft_peripherals']['add'] = [
+          '#type' => 'link',
+          '#title' => $this->t('Add Peripheral'),
+          '#url' => Url::fromRoute(
+            'dronenav_aircraft.peripheral_add',
+            ['aircraft_id' => $aircraft_id]
+          ),
+          '#attributes' => [
+            'class' => ['button'],
+          ],
+        ];
+      }
     }
 
     $form['actions'] = [

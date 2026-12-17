@@ -3,6 +3,10 @@ services:
     class: Drupal\dronenav_aircraft\Service\AircraftApi
     arguments: ['@http_client', '@logger.channel.dronenav_aircraft']
 
+  dronenav_aircraft.peripheral_deletion_policy:
+    class: Drupal\dronenav_aircraft\Service\AircraftPeripheralDeletionPolicy
+    arguments: ['@entity_type.manager', '@logger.channel.dronenav_aircraft']
+
   logger.channel.dronenav_aircraft:
     parent: logger.channel_base
     arguments: ['dronenav_aircraft']

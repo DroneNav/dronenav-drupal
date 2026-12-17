@@ -306,5 +306,189 @@ class AircraftApi {
 
   }
 
+  /**
+   * Returns peripherals installed on an aircraft.
+   */
+  public function getAircraftPeripherals(string $aircraft_id): array {
+
+    return $this->peripheralRequest(
+      'GET',
+      '/aircraft/' . rawurlencode($aircraft_id) . '/peripherals'
+    );
+
+  }
+
+  /**
+   * Returns a single aircraft peripheral.
+   */
+  public function getAircraftPeripheral(
+    string $aircraft_id,
+    string $peripheral_id
+  ): array {
+
+    return $this->peripheralRequest(
+      'GET',
+      '/aircraft/' . rawurlencode($aircraft_id)
+        . '/peripherals/' . rawurlencode($peripheral_id)
+    );
+
+  }
+
+  /**
+   * Creates an aircraft peripheral.
+   */
+  public function createAircraftPeripheral(
+    string $aircraft_id,
+    array $data
+  ): array {
+
+    return $this->peripheralRequest(
+      'POST',
+      '/aircraft/' . rawurlencode($aircraft_id) . '/peripherals',
+      $data
+    );
+
+  }
+
+  /**
+   * Updates an aircraft peripheral.
+   */
+  public function updateAircraftPeripheral(
+    string $aircraft_id,
+    string $peripheral_id,
+    array $data
+  ): array {
+
+    return $this->peripheralRequest(
+      'PATCH',
+      '/aircraft/' . rawurlencode($aircraft_id)
+        . '/peripherals/' . rawurlencode($peripheral_id),
+      $data
+    );
+
+  }
+
+  /**
+   * Deletes an aircraft peripheral.
+   */
+  public function deleteAircraftPeripheral(
+    string $aircraft_id,
+    string $peripheral_id
+  ): array {
+
+    return $this->peripheralRequest(
+      'DELETE',
+      '/aircraft/' . rawurlencode($aircraft_id)
+        . '/peripherals/' . rawurlencode($peripheral_id)
+    );
+
+  }
+
+  /**
+   * Returns available peripheral profiles.
+   */
+  public function getPeripheralProfiles(): array {
+
+    return $this->peripheralRequest(
+      'GET',
+      '/aircraft/peripheral-profiles'
+    );
+
+  }
+
+  /**
+   * Returns a specific peripheral profile version.
+   */
+  public function getPeripheralProfile(
+    string $profile_id,
+    string $profile_version
+  ): array {
+
+    return $this->peripheralRequest(
+      'GET',
+      '/aircraft/peripheral-profiles/'
+        . rawurlencode($profile_id) . '/'
+        . rawurlencode($profile_version)
+    );
+
+  }
+
+  /**
+   * Executes a peripheral API request.
+   */
+  private function peripheralRequest(
+    string $method,
+    string $path,
+    ?array $data = NULL
+  ): array {
+
+    try {
+      $options = [];
+
+      if ($data !== NULL) {
+        $options['json'] = $data;
+      }
+
+      $response = $this->httpClient->request(
+        $method,
+        self::API_BASE_URL . $path,
+        $options
+      );
+
+      $result = json_decode(
+        $response->getBody()->getContents(),
+        TRUE,
+        512,
+        JSON_THROW_ON_ERROR
+      );
+
+      if (!is_array($result)) {
+        throw new \UnexpectedValueException(
+          'Invalid peripheral API response.'
+        );
+      }
+
+      return $result;
+    }
+    catch (\GuzzleHttp\Exception\RequestException $e) {
+      $response = $e->getResponse();
+
+      $result = $response
+        ? json_decode((string) $response->getBody(), TRUE)
+        : NULL;
+
+      $this->logger->error(
+        'Peripheral API request failed: @method @path: @message',
+        [
+          '@method' => $method,
+          '@path' => $path,
+          '@message' => $e->getMessage(),
+        ]
+      );
+
+      return [
+        'error' => $result['message']
+          ?? 'Peripheral API request failed.',
+      ];
+    }
+    catch (\Exception $e) {
+      $this->logger->error(
+        'Peripheral API request failed: @method @path: @message',
+        [
+          '@method' => $method,
+          '@path' => $path,
+          '@message' => $e->getMessage(),
+        ]
+      );
+
+      return [
+        'error' => 'Peripheral API request failed.',
+      ];
+    }
+
+  }
+
+
+
 }
 

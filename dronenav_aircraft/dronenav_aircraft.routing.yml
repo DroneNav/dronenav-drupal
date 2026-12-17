@@ -22,3 +22,27 @@ dronenav_aircraft.edit:
   requirements:
     _permission: 'administer dronenav aircraft'
 
+dronenav_aircraft.peripheral_add:
+  path: '/admin/aircraft/{aircraft_id}/peripherals/add'
+  defaults:
+    _form: '\Drupal\dronenav_aircraft\Form\AircraftPeripheralForm'
+    _title: 'Add Aircraft Peripheral'
+  requirements:
+    _permission: 'administer dronenav aircraft'
+
+dronenav_aircraft.peripheral_edit:
+  path: '/admin/aircraft/{aircraft_id}/peripherals/{peripheral_id}/edit'
+  defaults:
+    _form: '\Drupal\dronenav_aircraft\Form\AircraftPeripheralForm'
+    _title: 'Edit Aircraft Peripheral'
+  requirements:
+    _permission: 'administer dronenav aircraft'
+
+dronenav_aircraft.peripheral_delete:
+  path: '/admin/aircraft/{aircraft_id}/peripherals/{peripheral_id}/delete'
+  defaults:
+    _form: '\Drupal\dronenav_aircraft\Form\AircraftPeripheralDeleteForm'
+    _title: 'Delete Aircraft Peripheral'
+  requirements:
+    _permission: 'administer dronenav aircraft'
+
