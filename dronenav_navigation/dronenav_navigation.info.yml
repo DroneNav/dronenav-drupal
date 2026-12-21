@@ -1,0 +1,5 @@
+name: 'DroneNav Navigation'
+type: module
+description: 'Provides role-based navigation and focused user interfaces independently of Drupal security permissions.'
+package: DroneNav
+core_version_requirement: ^10 || ^11

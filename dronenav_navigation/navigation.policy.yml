@@ -1,0 +1,32 @@
+# DroneNav Navigation Policy
+#
+# Navigation policy is independent of security permissions.
+#
+# Unconfigured roles are ignored.
+# If no configured roles apply, navigation is unrestricted.
+# Multiple restricted roles contribute their combined allowed routes.
+# An explicitly unrestricted role overrides restrictions.
+
+common:
+  allowed_routes:
+    - user.logout
+    - masquerade.unmasquerade
+
+  allowed_urls:
+    - 'https://docs.dronenav.org'
+
+roles:
+  administrator:
+    unrestricted: true
+
+  aviator:
+    landing_route: dronenav_flight_plan.list
+    allowed_routes:
+      - dronenav_flight_plan.*
+
+  surveyor:
+    landing_route: view.surveys.page_1
+    allowed_routes:
+      - dronenav_survey_workbench.*
+      - view.surveys.page_1
+      - view.survey_summaries.page_1

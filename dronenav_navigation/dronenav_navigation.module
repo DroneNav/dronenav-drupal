@@ -1,0 +1,149 @@
+<?php
+
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
+
+/**
+ * Implements hook_form_FORM_ID_alter().
+ */
+function dronenav_navigation_form_user_login_form_alter(
+  array &$form,
+  FormStateInterface $form_state,
+  $form_id
+): void {
+  $form['#submit'][] = 'dronenav_navigation_login_submit';
+}
+
+/**
+ * Establishes the role-based landing page after login.
+ */
+function dronenav_navigation_login_submit(
+  array &$form,
+  FormStateInterface $form_state
+): void {
+  $account = \Drupal::currentUser();
+
+  if (!$account->isAuthenticated()) {
+    return;
+  }
+
+  $policy = \Drupal::service('dronenav_navigation.policy')
+    ->resolve($account);
+
+  if ($policy['unrestricted'] || empty($policy['landing_route'])) {
+    return;
+  }
+
+  $url = Url::fromRoute($policy['landing_route']);
+
+  if (!$url->access($account)) {
+    return;
+  }
+
+  \Drupal::request()->query->remove('destination');
+
+  $form_state->setRedirectUrl($url);
+}
+
+/**
+ * Implements hook_preprocess_menu().
+ */
+function dronenav_navigation_preprocess_menu(
+  array &$variables
+): void {
+  $account = \Drupal::currentUser();
+  $service = \Drupal::service('dronenav_navigation.policy');
+
+  if ($service->resolve($account)['unrestricted']) {
+    return;
+  }
+
+  $variables['items'] = dronenav_navigation_filter_menu_items(
+    $variables['items'],
+    $account,
+    $service
+  );
+}
+
+/**
+ * Recursively removes excluded navigation items.
+ */
+function dronenav_navigation_filter_menu_items(
+  array $items,
+  \Drupal\Core\Session\AccountInterface $account,
+  \Drupal\dronenav_navigation\Service\NavigationPolicy $service
+): array {
+  foreach ($items as $key => &$item) {
+    if (!empty($item['below'])) {
+      $item['below'] = dronenav_navigation_filter_menu_items(
+        $item['below'],
+        $account,
+        $service
+      );
+    }
+
+    $url = $item['url'];
+
+    if ($url->isRouted()) {
+      $route = $url->getRouteName();
+
+      if (in_array($route, ['<nolink>', '<button>'], TRUE)) {
+        $allowed = !empty($item['below']);
+      }
+      else {
+        $allowed = $service->isRouteAllowed(
+          $account,
+          $route
+        );
+      }
+    }
+    else {
+      $allowed = $service->isExternalUrlAllowed(
+        $account,
+        $url->toString()
+      );
+    }
+
+    if (!$allowed) {
+      unset($items[$key]);
+    }
+  }
+
+  unset($item);
+
+  return $items;
+}
+
+/**
+ * Implements hook_block_view_alter().
+ */
+function dronenav_navigation_block_view_alter(
+  array &$build,
+  \Drupal\Core\Block\BlockPluginInterface $block
+): void {
+  if (!in_array($block->getBaseId(), [
+    'system_menu_block',
+    'system_breadcrumb_block',
+  ], TRUE)) {
+    return;
+  }
+
+  $build['#cache']['contexts'][] = 'user.roles';
+  $build['#cache']['max-age'] = 0;
+}
+
+/**
+ * Implements hook_preprocess_breadcrumb().
+ */
+function dronenav_navigation_preprocess_breadcrumb(
+  array &$variables
+): void {
+  $account = \Drupal::currentUser();
+  $service = \Drupal::service('dronenav_navigation.policy');
+
+  if ($service->resolve($account)['unrestricted']) {
+    return;
+  }
+
+  $variables['breadcrumb'] = [];
+}

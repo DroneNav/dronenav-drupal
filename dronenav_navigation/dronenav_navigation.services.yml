@@ -1,0 +1,5 @@
+services:
+  dronenav_navigation.policy:
+    class: Drupal\dronenav_navigation\Service\NavigationPolicy
+    arguments:
+      - '@extension.list.module'
