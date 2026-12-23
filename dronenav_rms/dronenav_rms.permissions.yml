@@ -1,0 +1,8 @@
+monitor own dronenav flights:
+  title: 'Monitor own DroneNav flights'
+  description: 'Monitor Flight Executions belonging to the current Aviator.'
+
+monitor all dronenav flights:
+  title: 'Monitor all DroneNav flights'
+  description: 'Monitor all Flight Executions within the DroneNav installation.'
+  restrict access: true

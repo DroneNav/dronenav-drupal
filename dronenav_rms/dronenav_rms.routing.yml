@@ -1,0 +1,21 @@
+dronenav_rms.monitor:
+  path: '/rms'
+  defaults:
+    _controller: '\Drupal\dronenav_rms\Controller\RmsController::monitor'
+    _title: 'Runtime Monitoring'
+  requirements:
+    _permission: 'monitor own dronenav flights+monitor all dronenav flights'
+  methods: [GET]
+  options:
+    no_cache: TRUE
+
+dronenav_rms.token:
+  path: '/rms/token'
+  defaults:
+    _controller: '\Drupal\dronenav_rms\Controller\RmsController::token'
+  requirements:
+    _permission: 'monitor own dronenav flights+monitor all dronenav flights'
+    _csrf_request_header_token: 'TRUE'
+  methods: [POST]
+  options:
+    no_cache: TRUE

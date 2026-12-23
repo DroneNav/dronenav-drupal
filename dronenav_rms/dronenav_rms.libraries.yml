@@ -1,0 +1,9 @@
+monitor:
+  css:
+    theme:
+      css/rms_monitor.css: {}
+  js:
+    js/rms_monitor.js: {}
+  dependencies:
+    - core/drupal
+    - core/once

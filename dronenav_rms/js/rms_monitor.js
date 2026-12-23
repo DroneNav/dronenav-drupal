@@ -1,0 +1,403 @@
+
+(function (Drupal, once) {
+  'use strict';
+
+  const sessions = new WeakMap();
+
+  Drupal.behaviors.dronenavRmsMonitor = {
+    attach(context) {
+      once('dronenav-rms-monitor', '#dronenav-rms-monitor', context)
+        .forEach((monitor) => {
+
+          const containers = new Map();
+          let controller = null;
+          let stopped = false;
+          let retryTimer = null;
+          let retryDelay = 5000;
+
+          function getContainer(ferId) {
+            if (containers.has(ferId)) {
+              return containers.get(ferId);
+            }
+
+            const panel = document.createElement('section');
+            panel.className = 'rms-flight';
+
+            const heading = document.createElement('h3');
+            heading.textContent = ferId;
+
+            const output = document.createElement('div');
+            output.className = 'rms-flight-output';
+
+            panel.append(heading, output);
+            monitor.appendChild(panel);
+
+            containers.set(ferId, output);
+
+            return output;
+          }
+
+          function processMessage(data) {
+            let message;
+
+            try {
+              message = JSON.parse(data);
+            }
+            catch (error) {
+              console.error('Invalid RMS message');
+              return;
+            }
+
+            if (
+              !message ||
+              typeof message.flight_execution_id !== 'string' ||
+              !message.flight_execution_id.trim()
+            ) {
+              return;
+            }
+
+            const output = getContainer(
+              message.flight_execution_id
+            );
+
+            const entry = document.createElement('div');
+            entry.className = 'rms-message';
+            entry.textContent = JSON.stringify(message);
+
+            output.appendChild(entry);
+            output.scrollTop = output.scrollHeight;
+          }
+
+          async function consumeStream(response) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+
+            let buffer = '';
+            let dataLines = [];
+
+            try {
+              while (!stopped) {
+                const { value, done } = await reader.read();
+
+                if (done) {
+                  return;
+                }
+
+                buffer += decoder.decode(value, {
+                  stream: true
+                });
+
+                let newline;
+
+                while ((newline = buffer.indexOf('\n')) !== -1) {
+                  let line = buffer.slice(0, newline);
+                  buffer = buffer.slice(newline + 1);
+
+                  if (line.endsWith('\r')) {
+                    line = line.slice(0, -1);
+                  }
+
+                  if (line === '') {
+                    if (dataLines.length) {
+                      processMessage(dataLines.join('\n'));
+                      dataLines = [];
+                    }
+
+                    continue;
+                  }
+
+                  if (line.startsWith(':')) {
+                    continue;
+                  }
+
+                  if (line === 'data') {
+                    dataLines.push('');
+                  }
+                  else if (line.startsWith('data:')) {
+                    let data = line.slice(5);
+
+                    if (data.startsWith(' ')) {
+                      data = data.slice(1);
+                    }
+
+                    dataLines.push(data);
+                  }
+                }
+              }
+            }
+            finally {
+              reader.releaseLock();
+            }
+          }
+
+          function scheduleReconnect(minimumDelay = 5000) {
+            if (stopped || retryTimer !== null) {
+              return;
+            }
+
+            const delay = Math.max(
+              retryDelay,
+              minimumDelay
+            );
+
+            console.log(
+              'RMS reconnect scheduled in',
+              delay / 1000,
+              'seconds'
+            );
+
+            retryTimer = window.setTimeout(() => {
+              retryTimer = null;
+              connect();
+            }, delay);
+
+            retryDelay = Math.min(delay * 2, 60000);
+          }
+
+          function checkResponse(response, operation) {
+            if (response.ok) {
+              return;
+            }
+
+            const error = new Error(
+              operation + ': HTTP ' + response.status
+            );
+
+            error.status = response.status;
+            throw error;
+          }
+
+          async function connect() {
+            if (stopped || controller !== null) {
+              return;
+            }
+
+            const connection = new AbortController();
+            controller = connection;
+
+            let reconnect = false;
+            let minimumDelay = 5000;
+
+            try {
+              const csrfResponse = await fetch(
+                Drupal.url('session/token'),
+                {
+                  credentials: 'same-origin',
+                  cache: 'no-store',
+                  signal: connection.signal
+                }
+              );
+
+              checkResponse(
+                csrfResponse,
+                'CSRF token request failed'
+              );
+
+              const csrfToken = await csrfResponse.text();
+
+              const tokenResponse = await fetch(
+                Drupal.url('rms/token'),
+                {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  cache: 'no-store',
+                  headers: {
+                    'X-CSRF-Token': csrfToken,
+                    'Accept': 'application/json'
+                  },
+                  signal: connection.signal
+                }
+              );
+
+              checkResponse(
+                tokenResponse,
+                'RMS authorization failed'
+              );
+
+              const authorization = await tokenResponse.json();
+
+              if (
+                typeof authorization.token !== 'string' ||
+                !authorization.token ||
+                typeof authorization.base_url !== 'string'
+              ) {
+                throw new Error(
+                  'Invalid RMS authorization response'
+                );
+              }
+
+              const streamUrl = new URL(
+                authorization.base_url
+              );
+
+              if (streamUrl.protocol !== 'https:') {
+                throw new Error('Invalid RMS service URL');
+              }
+
+              streamUrl.pathname =
+                streamUrl.pathname.replace(/\/+$/, '') +
+                '/api/rms/stream';
+
+              const response = await fetch(
+                streamUrl,
+                {
+                  method: 'GET',
+                  credentials: 'omit',
+                  cache: 'no-store',
+                  redirect: 'error',
+                  headers: {
+                    'Authorization':
+                      'Bearer ' + authorization.token,
+                    'Accept': 'text/event-stream'
+                  },
+                  signal: connection.signal
+                }
+              );
+
+              checkResponse(
+                response,
+                'RMS subscription failed'
+              );
+
+              const contentType =
+                response.headers.get('Content-Type') || '';
+
+              if (
+                !contentType.toLowerCase()
+                  .startsWith('text/event-stream') ||
+                !response.body
+              ) {
+                throw new Error(
+                  'Invalid RMS streaming response'
+                );
+              }
+
+              if (stopped || connection.signal.aborted) {
+                return;
+              }
+
+              monitor.replaceChildren();
+              containers.clear();
+
+              console.log('RMS connection opened');
+
+              const connectedAt = Date.now();
+
+              try {
+                await consumeStream(response);
+              }
+              finally {
+                if (Date.now() - connectedAt >= 60000) {
+                  retryDelay = 5000;
+                }
+              }
+
+              if (!stopped) {
+                console.log('RMS connection closed');
+                reconnect = true;
+              }
+            }
+            catch (error) {
+              if (stopped || connection.signal.aborted) {
+                return;
+              }
+
+              console.error(
+                'RMS connection failed:',
+                error.message
+              );
+
+              if (
+                error.status === 401 ||
+                error.status === 403
+              ) {
+                console.error(
+                  'RMS automatic reconnection stopped'
+                );
+              }
+              else {
+                reconnect = true;
+
+                if (error.status === 503) {
+                  minimumDelay = 15000;
+                }
+              }
+            }
+            finally {
+              connection.abort();
+
+              if (controller === connection) {
+                controller = null;
+              }
+
+              if (reconnect && !stopped) {
+                scheduleReconnect(minimumDelay);
+              }
+            }
+          }
+
+          function stop() {
+            stopped = true;
+
+            if (retryTimer !== null) {
+              window.clearTimeout(retryTimer);
+              retryTimer = null;
+            }
+
+            if (controller !== null) {
+              controller.abort();
+            }
+          }
+
+          function restore(event) {
+            if (event.persisted) {
+              stopped = false;
+              retryDelay = 5000;
+
+              if (controller === null) {
+                connect();
+              }
+              else {
+                scheduleReconnect();
+              }
+            }
+          }
+
+          function dispose() {
+            stop();
+
+            window.removeEventListener('pagehide', stop);
+            window.removeEventListener('pageshow', restore);
+
+            sessions.delete(monitor);
+          }
+
+          sessions.set(monitor, dispose);
+
+          window.addEventListener('pagehide', stop);
+          window.addEventListener('pageshow', restore);
+
+          connect();
+        });
+    },
+
+    detach(context, settings, trigger) {
+      if (trigger !== 'unload') {
+        return;
+      }
+
+      once.remove(
+        'dronenav-rms-monitor',
+        '#dronenav-rms-monitor',
+        context
+      ).forEach((monitor) => {
+        const dispose = sessions.get(monitor);
+
+        if (dispose) {
+          dispose();
+        }
+      });
+    }
+  };
+
+})(Drupal, once);

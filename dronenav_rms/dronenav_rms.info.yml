@@ -1,0 +1,8 @@
+name: DroneNav RMS
+type: module
+description: 'Provides real-time Flight Execution monitoring for DroneNav Aviators and Operators.'
+package: DroneNav
+core_version_requirement: ^11
+dependencies:
+  - drupal:user
+  - drupal:node
