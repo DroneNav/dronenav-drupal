@@ -31,19 +31,57 @@
 
             const stage = document.createElement('div');
             stage.className = 'rms-flight-stage';
-            stage.textContent = 'Flight Stage: —';
+            stage.textContent = 'Stage: —';
 
             state.appendChild(stage);
+
+            const telemetry = document.createElement('div');
+            telemetry.className = 'rms-telemetry';
+
+            const fields = new Map();
+
+            const definitions = [
+              ['latitude', 'Lat'],
+              ['longitude', 'Lon'],
+              ['relative_altitude_ft', 'Rel Alt'],
+              ['absolute_altitude_ft', 'Abs Alt'],
+              ['ground_speed_ft_s', 'Speed'],
+              ['battery_percent', 'Batt'],
+              ['roll_degrees', 'Roll'],
+              ['pitch_degrees', 'Pitch'],
+              ['yaw_degrees', 'Yaw'],
+              ['armed', 'Armed'],
+              ['energy_health', 'Energy'],
+              ['navigation_health', 'Nav'],
+              ['vehicle_health', 'Vehicle'],
+              ['heartbeat_active', 'HB'],
+            ];
+
+            definitions.forEach(([key, label]) => {
+              const field = document.createElement('div');
+              const value = document.createElement('span');
+
+              value.textContent = '—';
+
+              field.append(`${label}: `, value);
+              telemetry.appendChild(field);
+
+              fields.set(key, value);
+            });
+
+            state.appendChild(telemetry);
 
             const output = document.createElement('div');
             output.className = 'rms-flight-output';
 
             panel.append(heading, state, output);
-            monitor.appendChild(panel);
+            monitor.prependChild(panel);
 
-            containers.set(ferId, output);
+            const container = { state, stage, output, fields };
 
-            return output;
+            containers.set(ferId, container);
+
+            return container;
           }
 
           function processMessage(data) {
@@ -65,13 +103,133 @@
               return;
             }
 
-            const output = getContainer(
+            const { stage, output, fields } = getContainer(
               message.flight_execution_id
             );
 
+            if (typeof message.navproxy_stage === 'string') {
+              const stageName = message.navproxy_stage === 'pre_flight'
+                ? 'Preflight'
+                : message.navproxy_stage.replace(/_/g, ' ');
+
+              stage.textContent = 'Stage: ' +
+                stageName.charAt(0).toUpperCase() +
+                stageName.slice(1);
+            }
+            let telemetryUpdated = false;
+
+            fields.forEach((element, key) => {
+              if (!Object.prototype.hasOwnProperty.call(message, key)) {
+                return;
+              }
+
+              telemetryUpdated = true;
+
+              const value = message[key];
+              let display = '—';
+
+              if (value !== null && value !== undefined) {
+                switch (key) {
+                  case 'latitude':
+                  case 'longitude':
+                    display = Number.isFinite(value)
+                      ? value.toFixed(6) : '—';
+                    break;
+
+                  case 'relative_altitude_ft':
+                  case 'absolute_altitude_ft':
+                    display = Number.isFinite(value)
+                      ? `${value.toFixed(0)} ft` : '—';
+                    break;
+
+                  case 'ground_speed_ft_s':
+                    display = Number.isFinite(value)
+                      ? `${value.toFixed(1)} ft/s` : '—';
+                    break;
+
+                  case 'battery_percent':
+                    display = Number.isFinite(value)
+                      ? `${value.toFixed(0)}%` : '—';
+                    break;
+
+                  case 'roll_degrees':
+                  case 'pitch_degrees':
+                  case 'yaw_degrees':
+                    display = Number.isFinite(value)
+                      ? `${value.toFixed(1)}°` : '—';
+                    break;
+
+                  case 'armed':
+                    display = value === true ? 'Yes'
+                      : value === false ? 'No' : '—';
+                    break;
+
+                  case 'heartbeat_active':
+                    display = value === true ? 'Active'
+                      : value === false ? 'Inactive' : '—';
+                    break;
+
+                  default:
+                    display = String(value);
+                }
+              }
+
+              element.textContent = display;
+            });
+
+            if (telemetryUpdated && typeof message.message !== 'string') {
+              return;
+            }
+
             const entry = document.createElement('div');
             entry.className = 'rms-message';
-            entry.textContent = JSON.stringify(message);
+
+            const observedAt = new Date(message.observed_at);
+
+            const time = Number.isNaN(observedAt.getTime())
+              ? '--:--:--'
+              : observedAt.toLocaleTimeString('en-GB', {
+                  hour12: false,
+                });
+
+            if (typeof message.message === 'string') {
+              const timestamp = document.createElement('span');
+              timestamp.className = 'rms-event-time';
+              timestamp.textContent = time;
+
+              entry.classList.add('rms-event');
+
+              const content = document.createElement('span');
+              content.textContent = message.message;
+
+              const status = typeof message.event_status === 'string'
+                ? message.event_status.toLowerCase()
+                : '';
+
+              switch (status) {
+                case 'passed':
+                  content.className = 'rms-event-passed';
+                  break;
+
+                case 'completed':
+                  content.className = 'rms-event-completed';
+                  break;
+
+                case 'warning':
+                  content.className = 'rms-event-warning';
+                  break;
+
+                case 'violation':
+                case 'failed':
+                  content.className = 'rms-event-failed';
+                  break;
+              }
+
+              entry.append(timestamp, content);
+            }
+            else {
+              entry.textContent = JSON.stringify(message);
+            }
 
             output.appendChild(entry);
             output.scrollTop = output.scrollHeight;

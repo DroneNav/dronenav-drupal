@@ -36,6 +36,13 @@
   font-weight: bold;
 }
 
+.rms-telemetry {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: 0;
+}
+
 .rms-flight-output {
   height: 200px;
   box-sizing: border-box;
@@ -50,4 +57,36 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 1px 0;
+}
+
+.rms-event-passed {
+  color: #008000;
+}
+
+.rms-event-completed {
+  color: #008000;
+  font-weight: bold;
+}
+
+.rms-event-warning {
+  color: #b36b00;
+  font-weight: bold;
+}
+
+.rms-event-failed {
+  color: #cc0000;
+  font-weight: bold;
+}
+
+.rms-event {
+  display: grid;
+  grid-template-columns: 8ch minmax(0, 1fr);
+  column-gap: 2ch;
+  align-items: start;
+}
+
+.rms-event-time {
+  color: #000;
+  font-weight: normal;
+  white-space: nowrap;
 }
