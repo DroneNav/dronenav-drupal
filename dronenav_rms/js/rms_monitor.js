@@ -26,10 +26,19 @@
             const heading = document.createElement('h3');
             heading.textContent = ferId;
 
+            const state = document.createElement('div');
+            state.className = 'rms-flight-state';
+
+            const stage = document.createElement('div');
+            stage.className = 'rms-flight-stage';
+            stage.textContent = 'Flight Stage: —';
+
+            state.appendChild(stage);
+
             const output = document.createElement('div');
             output.className = 'rms-flight-output';
 
-            panel.append(heading, output);
+            panel.append(heading, state, output);
             monitor.appendChild(panel);
 
             containers.set(ferId, output);

@@ -1,7 +1,7 @@
 .dronenav-rms-monitor {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   align-items: start;
 }
 
@@ -14,16 +14,31 @@
 
 .rms-flight h3 {
   margin: 0;
-  padding: 8px;
-  background: #f0f0f0;
+  padding: 5px 6px;
+  background: #fff;
   border-bottom: 1px solid #ccc;
   color: #000;
   font-size: 12px;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
+.rms-flight-state {
+  padding: 6px;
+  border-bottom: 1px solid #ccc;
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.rms-flight-stage {
+  font-size: 12px;
+  font-weight: bold;
+}
+
 .rms-flight-output {
-  height: 400px;
+  height: 200px;
+  box-sizing: border-box;
   overflow-y: auto;
   padding: 6px;
   font-family: monospace;
