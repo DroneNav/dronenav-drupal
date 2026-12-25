@@ -1,0 +1,10 @@
+dronenav_rms.monitor:
+  title: 'Monitor'
+  description: 'Gain situational awareness by monitoring flight execution.'
+  route_name: dronenav_rms.monitor
+  menu_name: main
+  parent: dronenav_flight_plan.list
+  weight: 10
+  options:
+    attributes:
+      target: dronenav_rms_monitor

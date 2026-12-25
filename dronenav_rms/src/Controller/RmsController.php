@@ -173,4 +173,59 @@ class RmsController extends ControllerBase {
 
   }
 
+  /**
+   * Returns the descriptive Flight Plan name for a Flight Execution.
+   */
+  public function flightPlanName(
+    string $flight_execution_id
+  ): JsonResponse {
+
+    $aviator_id = $this->resolveSubscriptionScope();
+
+    $execution_service = \Drupal::service(
+      'dronenav_flight_plan.flight_execution'
+    );
+
+    if ($aviator_id !== NULL) {
+      $result = $execution_service->getFlightExecution(
+        $flight_execution_id
+      );
+
+      if (
+        !$result['success'] ||
+        ($result['data']['aviator_id'] ?? NULL) !== $aviator_id
+      ) {
+        throw new AccessDeniedHttpException();
+      }
+    }
+
+    $status_service = \Drupal::service(
+      'dronenav_flight_plan.flight_status_update'
+    );
+
+    $flight_plan = $status_service->loadFlightPlanByExecutionId(
+      $flight_execution_id
+    );
+
+    $name = NULL;
+
+    if (
+      $flight_plan &&
+      $flight_plan->access('view', $this->currentUser())
+    ) {
+      $name = $flight_plan->label();
+    }
+
+    return new JsonResponse(
+      [
+        'flight_plan_name' => $name,
+      ],
+      200,
+      [
+        'Cache-Control' => 'private, no-store',
+      ]
+    );
+
+  }
+
 }

@@ -298,7 +298,7 @@ final class FlightStatusUpdateService {
   /**
    * Loads a Flight Plan using its Flight Execution Record UUID.
    */
-  private function loadFlightPlanByExecutionId(
+  public function loadFlightPlanByExecutionId(
     string $flight_execution_id,
   ): ?NodeInterface {
     $node_storage = $this->entityTypeManager->getStorage('node');

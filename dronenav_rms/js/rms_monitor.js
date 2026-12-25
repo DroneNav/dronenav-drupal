@@ -15,6 +15,13 @@
           let retryTimer = null;
           let retryDelay = 5000;
 
+          const connectionStatus = document.createElement('div');
+          connectionStatus.className = 'rms-connection-status';
+          connectionStatus.setAttribute('role', 'status');
+          connectionStatus.textContent = 'Connecting to RMS…';
+
+          monitor.before(connectionStatus);
+
           function getContainer(ferId) {
             if (containers.has(ferId)) {
               return containers.get(ferId);
@@ -25,6 +32,27 @@
 
             const heading = document.createElement('h3');
             heading.textContent = ferId;
+
+            fetch(
+              Drupal.url(`rms/flight-plan-name/${encodeURIComponent(ferId)}`),
+              {
+                credentials: 'same-origin',
+                cache: 'no-store',
+              }
+            )
+              .then(response => response.ok ? response.json() : null)
+              .then(data => {
+                if (
+                  data &&
+                  typeof data.flight_plan_name === 'string' &&
+                  data.flight_plan_name.trim() !== ''
+                ) {
+                  heading.textContent = `${data.flight_plan_name} — ${ferId}`;
+                }
+              })
+              .catch(() => {
+                // Retain the UUID-only heading if the lookup fails.
+              });
 
             const state = document.createElement('div');
             state.className = 'rms-flight-state';
@@ -75,11 +103,13 @@
             output.className = 'rms-flight-output';
 
             panel.append(heading, state, output);
-            monitor.prependChild(panel);
+            monitor.prepend(panel);
 
             const container = { state, stage, output, fields };
 
             containers.set(ferId, container);
+
+            connectionStatus.textContent = 'Connected';
 
             return container;
           }
@@ -137,6 +167,10 @@
                     break;
 
                   case 'relative_altitude_ft':
+                    display = message.armed === true && Number.isFinite(value)
+                      ? `${value.toFixed(0)} ft` : '—';
+                    break;
+
                   case 'absolute_altitude_ft':
                     display = Number.isFinite(value)
                       ? `${value.toFixed(0)} ft` : '—';
@@ -446,6 +480,9 @@
               monitor.replaceChildren();
               containers.clear();
 
+              connectionStatus.textContent =
+                'Connected — awaiting Flight Execution activity.';
+
               console.log('RMS connection opened');
 
               const connectedAt = Date.now();
@@ -473,11 +510,13 @@
                 'RMS connection failed:',
                 error.message
               );
-
               if (
                 error.status === 401 ||
                 error.status === 403
               ) {
+                connectionStatus.textContent =
+                  'RMS authorization failed.';
+
                 console.error(
                   'RMS automatic reconnection stopped'
                 );
@@ -498,6 +537,9 @@
               }
 
               if (reconnect && !stopped) {
+                connectionStatus.textContent =
+                  'Connection interrupted — reconnecting…';
+
                 scheduleReconnect(minimumDelay);
               }
             }
@@ -532,6 +574,8 @@
 
           function dispose() {
             stop();
+
+            connectionStatus.remove();
 
             window.removeEventListener('pagehide', stop);
             window.removeEventListener('pageshow', restore);

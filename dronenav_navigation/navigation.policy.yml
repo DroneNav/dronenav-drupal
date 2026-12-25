@@ -23,6 +23,7 @@ roles:
     landing_route: dronenav_flight_plan.list
     allowed_routes:
       - dronenav_flight_plan.*
+      - dronenav_rms.monitor
 
   surveyor:
     landing_route: view.surveys.page_1

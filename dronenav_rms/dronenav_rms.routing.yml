@@ -2,7 +2,7 @@ dronenav_rms.monitor:
   path: '/rms'
   defaults:
     _controller: '\Drupal\dronenav_rms\Controller\RmsController::monitor'
-    _title: 'Runtime Monitoring'
+    _title: 'Monitor Flight Executions'
   requirements:
     _permission: 'monitor own dronenav flights+monitor all dronenav flights'
   methods: [GET]
@@ -17,5 +17,16 @@ dronenav_rms.token:
     _permission: 'monitor own dronenav flights+monitor all dronenav flights'
     _csrf_request_header_token: 'TRUE'
   methods: [POST]
+  options:
+    no_cache: TRUE
+
+dronenav_rms.flight_plan_name:
+  path: '/rms/flight-plan-name/{flight_execution_id}'
+  defaults:
+    _controller: '\Drupal\dronenav_rms\Controller\RmsController::flightPlanName'
+  requirements:
+    _permission: 'monitor own dronenav flights+monitor all dronenav flights'
+    flight_execution_id: '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+  methods: [GET]
   options:
     no_cache: TRUE
