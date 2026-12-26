@@ -13,6 +13,7 @@
           const dismissedFlights = new Set();
           let controller = null;
           let stopped = false;
+          let inactivityClosed = false;
           let retryTimer = null;
           let retryDelay = 5000;
 
@@ -295,6 +296,7 @@
 
             let buffer = '';
             let dataLines = [];
+            let eventType = '';
 
             try {
               while (!stopped) {
@@ -320,14 +322,25 @@
 
                   if (line === '') {
                     if (dataLines.length) {
+                      if (eventType === 'inactivity_timeout') {
+                        closeForInactivity();
+                        return;
+                      }
+
                       processMessage(dataLines.join('\n'));
                       dataLines = [];
                     }
 
+                    eventType = '';
                     continue;
                   }
 
                   if (line.startsWith(':')) {
+                    continue;
+                  }
+
+                  if (line.startsWith('event:')) {
+                    eventType = line.slice(6).trim();
                     continue;
                   }
 
@@ -578,8 +591,21 @@
             }
           }
 
+          function closeForInactivity() {
+            inactivityClosed = true;
+            stop();
+
+            monitor.replaceChildren();
+            containers.clear();
+
+            connectionStatus.textContent =
+              'RMS subscription closed due to inactivity. Refresh this page to reconnect.';
+
+            window.close();
+          }
+
           function restore(event) {
-            if (event.persisted) {
+            if (event.persisted && !inactivityClosed) {
               stopped = false;
               retryDelay = 5000;
 
