@@ -6,6 +6,7 @@
 }
 
 .rms-flight {
+  position: relative;
   min-width: 0;
   border: 1px solid #ccc;
   background: #fff;
@@ -14,13 +15,35 @@
 
 .rms-flight h3 {
   margin: 0;
-  padding: 5px 6px;
+  padding: 5px 28px 5px 6px;
   background: #fff;
   border-bottom: 1px solid #ccc;
   color: #000;
   font-size: 12px;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.rms-flight-close {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #666;
+  font-size: 18px;
+  font-weight: bold;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.rms-flight-close:hover {
+  color: #000;
+  background: #eee;
 }
 
 .rms-flight-state {

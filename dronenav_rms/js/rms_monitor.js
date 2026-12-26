@@ -10,6 +10,7 @@
         .forEach((monitor) => {
 
           const containers = new Map();
+          const dismissedFlights = new Set();
           let controller = null;
           let stopped = false;
           let retryTimer = null;
@@ -71,17 +72,21 @@
             const definitions = [
               ['latitude', 'Lat'],
               ['longitude', 'Lon'],
+              ['armed', 'Armed'],
+
               ['relative_altitude_ft', 'Rel Alt'],
               ['absolute_altitude_ft', 'Abs Alt'],
               ['ground_speed_ft_s', 'Speed'],
-              ['battery_percent', 'Batt'],
+
               ['roll_degrees', 'Roll'],
               ['pitch_degrees', 'Pitch'],
               ['yaw_degrees', 'Yaw'],
-              ['armed', 'Armed'],
+
               ['energy_health', 'Energy'],
               ['navigation_health', 'Nav'],
               ['vehicle_health', 'Vehicle'],
+
+              ['battery_percent', 'Batt'],
               ['heartbeat_active', 'HB'],
             ];
 
@@ -102,7 +107,20 @@
             const output = document.createElement('div');
             output.className = 'rms-flight-output';
 
-            panel.append(heading, state, output);
+            const closeButton = document.createElement('button');
+            closeButton.type = 'button';
+            closeButton.className = 'rms-flight-close';
+            closeButton.textContent = '×';
+            closeButton.title = 'Close Flight Execution window';
+            closeButton.setAttribute('aria-label', 'Close Flight Execution window');
+
+            closeButton.addEventListener('click', () => {
+              dismissedFlights.add(ferId);
+              containers.delete(ferId);
+              panel.remove();
+            });
+
+            panel.append(heading, closeButton, state, output);
             monitor.prepend(panel);
 
             const container = { state, stage, output, fields };
@@ -133,9 +151,11 @@
               return;
             }
 
-            const { stage, output, fields } = getContainer(
-              message.flight_execution_id
-            );
+            if (dismissedFlights.has(message.flight_execution_id)) {
+              return;
+            }
+
+            const { stage, output, fields } = getContainer(message.flight_execution_id);
 
             if (typeof message.navproxy_stage === 'string') {
               const stageName = message.navproxy_stage === 'pre_flight'
